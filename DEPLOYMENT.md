@@ -18,12 +18,13 @@ The repository is connected to Cloudflare **Workers Builds** for the Worker name
 # from a workstation with an authenticated wrangler
 npm ci --legacy-peer-deps
 npm run check          # typecheck + build
-npm test               # 60 tests in the Workers runtime
+npm test               # 65 tests in the Workers runtime
 npx wrangler deploy
 ```
 
 Or through GitHub Actions — [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)
-runs on `main` and on manual dispatch. It needs two repository secrets:
+runs on manual dispatch only (Workers Builds already deploys every push to
+`main`). It needs two repository secrets:
 
 | Secret | Value |
 |---|---|
