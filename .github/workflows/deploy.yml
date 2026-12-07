@@ -6,12 +6,12 @@ name: deploy
 #   CLOUDFLARE_API_TOKEN   — token with the "Edit Cloudflare Workers" template
 #   CLOUDFLARE_ACCOUNT_ID  — target account
 #
-# If the repository is instead connected through Cloudflare Workers Builds, that
-# integration deploys on push and this workflow can stay disabled.
+# The repository is connected through Cloudflare Workers Builds, which deploys
+# every push to main. This workflow is therefore manual-only (Actions → deploy →
+# Run workflow): a second deploy on push would race Workers Builds, and without
+# the secrets above it fails and marks main red even when the site deployed.
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       environment:

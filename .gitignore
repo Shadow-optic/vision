@@ -38,3 +38,4 @@ dist-ssr
 
 # Wrangler dry-run output
 /dist
+dist-api

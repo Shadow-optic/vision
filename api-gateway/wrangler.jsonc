@@ -1,0 +1,52 @@
+{
+	// The counsel-facing `vi-api` on Cloudflare Containers, behind a token
+	// gateway. Deploy with `npm run api:deploy`; see DEPLOYMENT.md § 3.
+	"$schema": "../node_modules/wrangler/config-schema.json",
+	"name": "vision-api",
+	"main": "index.ts",
+	"compatibility_date": "2026-06-01",
+	"observability": {
+		"enabled": true
+	},
+	"containers": [
+		{
+			"class_name": "ViApi",
+			// Build context is the repository root, where the Dockerfile lives.
+			"image": "../Dockerfile",
+			// 1/4 vCPU, 1 GiB. One instance serves traffic; the second slot
+			// lets a rollout start the new version before the old one stops.
+			"instance_type": "basic",
+			"max_instances": 2
+		}
+	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "VI_API",
+				"class_name": "ViApi"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": ["ViApi"]
+		}
+	],
+	// Secrets, set with `npx wrangler secret put <NAME> -c api-gateway/wrangler.jsonc`
+	// or in the dashboard (Workers & Pages → vision-api → Settings):
+	//   DATABASE_URL         Postgres connection string (required)
+	//   VI_API_READ_TOKEN    ≥ 32 chars; the public Worker's VI_API_TOKEN (required)
+	//   VI_API_ADMIN_TOKEN   ≥ 32 chars; counsel/operator writes (required for writes)
+	//   CL_API_TOKEN         CourtListener token (optional)
+	"vars": {
+		"DATABASE_MAX_CONNECTIONS": "5",
+		"RUST_LOG": "info",
+		"INGEST_SOURCES": "courtlistener-courts,courtlistener-search,courtlistener-feed",
+		"CL_SEARCH_QUERIES": "brady violation;prosecutorial misconduct;fabricated evidence",
+		"CL_FEED_COURTS": "ca9,scotus",
+		"CL_COURTS_PAGES": "8",
+		"INGEST_PIPELINE": "1",
+		"INGEST_PIPELINE_LIMIT": "200"
+	}
+}
