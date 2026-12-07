@@ -16,7 +16,7 @@ The repository is connected to Cloudflare **Workers Builds** for the Worker name
 
 ```bash
 # from a workstation with an authenticated wrangler
-npm ci --legacy-peer-deps
+npm ci
 npm run check          # typecheck + build
 npm test               # 65 tests in the Workers runtime
 npx wrangler deploy
@@ -266,7 +266,7 @@ unreachable. It is the right target for an uptime check.
 ## Local development
 
 ```bash
-npm ci --legacy-peer-deps
+npm ci
 npm run dev:fixtures     # stub backend on :8788 with fictional records
 npx wrangler dev --var VI_API_ORIGIN:http://localhost:8788
 ```
