@@ -53,7 +53,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci --legacy-peer-deps
+      - run: npm ci
       - name: Statute catalog is in sync with the Rust source
         run: |
           cargo run -q -p vi-reckoning --bin catalog > /tmp/catalog.json

@@ -160,7 +160,7 @@ Enforced in code, not in copy:
 - **Strict CSP**, HSTS, frame denial, no inline script or style, and separate per-client rate limits for pages and the API.
 
 ```bash
-npm ci --legacy-peer-deps
+npm ci
 npm run dev:fixtures     # stub backend on :8788 (fictional records, local only)
 npx wrangler dev --var VI_API_ORIGIN:http://localhost:8788
 
