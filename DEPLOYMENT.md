@@ -82,9 +82,71 @@ npx wrangler secret put VI_API_TOKEN
 
 ## 3. Deploy the backend
 
-The Worker needs `vi-api` reachable over HTTPS. Anywhere that runs a container
-and can reach Postgres works; the repository ships a `Dockerfile` and
-`docker-compose.yml`.
+### On Cloudflare Containers (`vision-api`)
+
+[`api-gateway/`](api-gateway/) is a second Worker, `vision-api`. It runs the
+repository's `Dockerfile` as a Cloudflare Container and puts a token gateway in
+front of it, which is the authenticating layer `vi-api` itself lacks:
+
+```
+public Worker ──Bearer read token──▶ vision-api gateway ──▶ ViApi container ──▶ Postgres
+operator      ──Bearer admin token─┘   (api-gateway/)        (./Dockerfile)      (external)
+```
+
+| Request | Needs |
+|---|---|
+| `GET` / `HEAD` | read token or admin token |
+| any other method (holds, packages, rule runs, ingestion) | admin token |
+| `/_gateway/health` | nothing; never wakes the container |
+| anything, while no token is configured | refused (`503`) |
+
+The token is stripped before the request reaches `vi-api`. One named instance
+serves traffic and sleeps after 30 minutes idle; the next request starts it
+again (migrations run first, so allow a few seconds).
+
+**Requirements:** the Workers Paid plan (Containers are not on the free plan),
+and a Postgres database reachable from the internet: Neon, Supabase, or any
+managed Postgres. A container's disk does not survive a restart, so the
+database cannot live in the container. Use a URL with `sslmode=require`.
+
+**Deploy.** `wrangler deploy` builds the image with Docker on the machine that
+runs it. Either:
+
+- GitHub Actions → **deploy-api** → *Run workflow* (needs the
+  `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets), or
+- from a workstation with Docker running: `npm run api:deploy`.
+
+**Secrets.** Set these once on the `vision-api` Worker, in the dashboard
+(Workers & Pages → vision-api → Settings → Variables and Secrets) or with
+`npx wrangler secret put <NAME> -c api-gateway/wrangler.jsonc`:
+
+| Secret | Value |
+|---|---|
+| `DATABASE_URL` | Postgres connection string |
+| `VI_API_READ_TOKEN` | random, at least 32 characters (`openssl rand -hex 32`) |
+| `VI_API_ADMIN_TOKEN` | a different random value, at least 32 characters; keep it with counsel/operators |
+| `CL_API_TOKEN` | optional CourtListener token |
+
+Tokens shorter than 32 characters are ignored, which leaves the gateway closed.
+
+**Connect the public Worker.** Give it the read token as a secret, and the
+gateway's origin as `VI_API_ORIGIN` in `wrangler.jsonc` (a dashboard var would be
+overwritten by the next Workers Builds deploy):
+
+```bash
+npx wrangler secret put VI_API_TOKEN        # paste the same value as VI_API_READ_TOKEN
+# wrangler.jsonc → "VI_API_ORIGIN": "https://vision-api.<subdomain>.workers.dev"
+```
+
+Check it: `/_gateway/health` on the gateway reports which secrets are present,
+and `/healthz` on the public site reports `backend.reachable: true`.
+
+Run it locally with `npm run api:dev` (Docker running, secrets in
+`api-gateway/.dev.vars`).
+
+### Anywhere else
+
+`vi-api` runs anywhere that runs a container and can reach Postgres:
 
 ```bash
 docker compose up -d db api
@@ -117,11 +179,13 @@ feeds, places any court the poll could not resolve, then walks new records
 through the engines. `POST /ingest/run` with `cycle: true` is the same path.
 
 ```bash
+# through the vision-api gateway: writes need the admin token
 curl -s -X POST https://<api>/ingest/cycle \
+  -H "authorization: Bearer $VI_API_ADMIN_TOKEN" \
   -H 'content-type: application/json' \
   -d '{"source":"configured"}'
-curl -s https://<api>/ingest/sources | jq '.sources | length'
-curl -s https://<api>/pipeline/status | jq '.cases'
+curl -s -H "authorization: Bearer $VI_API_ADMIN_TOKEN" https://<api>/ingest/sources | jq '.sources | length'
+curl -s -H "authorization: Bearer $VI_API_ADMIN_TOKEN" https://<api>/pipeline/status | jq '.cases'
 ```
 
 These write routes stay on the counsel-facing backend. The public Worker

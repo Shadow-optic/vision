@@ -7,12 +7,15 @@
 		"dev:fixtures": "node --experimental-strip-types scripts/fixture-backend.mts",
 		"build": "wrangler deploy --dry-run --outdir=dist",
 		"check": "npm run typecheck && npm run build",
-		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p test/tsconfig.json",
+		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p test/tsconfig.json && tsc --noEmit -p api-gateway/tsconfig.json",
 		"test": "vitest run",
 		"catalog": "cargo run -q -p vi-reckoning --bin catalog > worker/data/catalog.json",
-		"deploy": "wrangler deploy"
+		"deploy": "wrangler deploy",
+		"api:dev": "wrangler dev -c api-gateway/wrangler.jsonc --port 8790",
+		"api:deploy": "wrangler deploy -c api-gateway/wrangler.jsonc"
 	},
 	"devDependencies": {
+		"@cloudflare/containers": "^0.3.7",
 		"@cloudflare/vitest-pool-workers": "^0.22.0",
 		"@cloudflare/workers-types": "^4.20260702.1",
 		"typescript": "^7.0.2",

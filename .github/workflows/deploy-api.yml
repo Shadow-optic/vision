@@ -1,0 +1,55 @@
+name: deploy-api
+
+# Builds the vi-api image from ./Dockerfile and deploys it to Cloudflare
+# Containers behind the `vision-api` token gateway (api-gateway/).
+#
+# Requires the Workers Paid plan and two repository secrets:
+#   CLOUDFLARE_API_TOKEN   — "Edit Cloudflare Workers" template; Containers
+#                            deploys also need Account → Containers: Edit
+#   CLOUDFLARE_ACCOUNT_ID  — target account
+#
+# The Worker's own secrets (DATABASE_URL, VI_API_READ_TOKEN, VI_API_ADMIN_TOKEN,
+# CL_API_TOKEN) are set once on Cloudflare, not here; see DEPLOYMENT.md § 3.
+# Until they are set the gateway answers 503 to everything but /_gateway/health.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Gateway tests
+        run: npx vitest run test/gateway.test.ts
+
+      - name: Deploy (builds and pushes the container image)
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy -c api-gateway/wrangler.jsonc
+
+      - name: Gateway health
+        run: |
+          set -e
+          sub=$(curl -sf -H "Authorization: Bearer ${{ secrets.CLOUDFLARE_API_TOKEN }}" \
+            "https://api.cloudflare.com/client/v4/accounts/${{ secrets.CLOUDFLARE_ACCOUNT_ID }}/workers/subdomain" \
+            | jq -r '.result.subdomain')
+          url="https://vision-api.${sub}.workers.dev"
+          echo "gateway: $url"
+          echo "### vision-api deployed: $url" >> "$GITHUB_STEP_SUMMARY"
+          curl -s "$url/_gateway/health" | tee -a "$GITHUB_STEP_SUMMARY"
